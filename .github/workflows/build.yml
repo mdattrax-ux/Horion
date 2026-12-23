@@ -2,9 +2,7 @@
 
 on:
   push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -12,31 +10,35 @@ jobs:
     runs-on: windows-latest
     
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-      
+    - uses: actions/checkout@v4
+    
     - name: Setup MSBuild
       uses: microsoft/setup-msbuild@v2
       
-    - name: Setup Visual Studio Developer Command Prompt
+    - name: Setup NuGet
+      uses: NuGet/setup-nuget@v2
+      
+    - name: Setup MSVC Dev Cmd
       uses: ilammy/msvc-dev-cmd@v1
       
-    - name: Build DLL
-      shell: cmd
+    - name: Find Solution
+      id: sln
+      shell: pwsh
       run: |
-        msbuild Horion.sln /p:Configuration=Release /p:Platform=x64 /m
+        $file = (Get-ChildItem -Recurse -Filter *.sln | Select-Object -First 1).Name
+        echo "file=$file" >> $env:GITHUB_OUTPUT
         
-    - name: Upload DLL artifact
+    - name: Restore NuGet Packages
+      run: nuget restore ${{ steps.sln.outputs.file }}
+      
+    - name: Build DLL
+      run: msbuild ${{ steps.sln.outputs.file }} /p:Configuration=Release /p:Platform=x64 /m
+      
+    - name: Upload DLL
       uses: actions/upload-artifact@v4
       with:
         name: GLITCH-dll
-        path: x64/Release/*.dll
+        path: |
+          **/x64/Release/*.dll
+          **/Release/*.dll
         retention-days: 30
-        
-    - name: Create Release (if tag)
-      if: startsWith(github.ref, 'refs/tags/')
-      uses: softprops/action-gh-release@v1
-      with:
-        files: x64/Release/*.dll
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
